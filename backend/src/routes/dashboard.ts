@@ -1,13 +1,20 @@
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth';
 import { getProjectMetricsList } from '../utils/metrics';
-import { round2, sum } from '../utils/money';
+import { D, pct, round2, sum } from '../utils/money';
 
 const router = Router();
+router.use(authenticate);
 
 router.get('/', async (req, res) => {
   const companyId = req.query.company_id ? Number(req.query.company_id) : undefined;
   const projects = await getProjectMetricsList(req, { company_id: companyId });
+  const statusCounts: Record<string, number> = { bidding: 0, active: 0, completed: 0, settling: 0, closed: 0 };
+  for (const p of projects) {
+    statusCounts[p.status] = (statusCounts[p.status] || 0) + 1;
+  }
+  const totalQuantity = sum(projects.map((p) => p.metrics.total_quantity));
+  const completedQuantity = sum(projects.map((p) => p.metrics.completed_quantity));
   const totals = {
     project_count: projects.length,
     contract_amount: round2(sum(projects.map((p) => p.metrics.contract_amount))),
@@ -20,6 +27,16 @@ router.get('/', async (req, res) => {
     payable: round2(sum(projects.map((p) => p.metrics.payable))),
     outstanding: round2(sum(projects.map((p) => p.metrics.outstanding))),
     warranty_amount: round2(sum(projects.map((p) => p.metrics.warranty_amount))),
+    total_quantity: round2(totalQuantity),
+    completed_quantity: round2(completedQuantity),
+    progress_pct: pct(completedQuantity, totalQuantity),
+    submitted_count: projects.reduce((acc, p) => acc + Number(p.metrics.submitted_count || 0), 0),
+    status_counts: statusCounts,
+    warnings_by_type: {
+      pending_approval: 0,
+      outstanding: 0,
+      warranty: 0,
+    } as Record<string, number>,
   };
   const warnings: any[] = [];
   for (const p of projects) {
@@ -47,6 +64,9 @@ router.get('/', async (req, res) => {
         });
       }
     }
+  }
+  for (const w of warnings) {
+    totals.warnings_by_type[w.type] = (totals.warnings_by_type[w.type] || 0) + 1;
   }
   res.json({ totals, warnings, projects });
 });
