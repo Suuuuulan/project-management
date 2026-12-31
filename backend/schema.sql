@@ -234,6 +234,25 @@ CREATE TABLE IF NOT EXISTS wage_payments (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS deductions (
+  id SERIAL PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  claim_id INTEGER REFERENCES output_claims(id),
+  team_id INTEGER NOT NULL REFERENCES teams(id),
+  worker_id INTEGER REFERENCES workers(id),
+  person_name TEXT NOT NULL,
+  deduct_type TEXT NOT NULL DEFAULT '罚款/扣款',
+  deduct_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  amount NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+  reason TEXT NOT NULL,
+  note TEXT,
+  created_by INTEGER REFERENCES users(id),
+  is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_deductions_project ON deductions(project_id);
+CREATE INDEX IF NOT EXISTS idx_deductions_claim ON deductions(claim_id);
+
 CREATE TABLE IF NOT EXISTS material_advances (
   id SERIAL PRIMARY KEY,
   project_id INTEGER NOT NULL REFERENCES projects(id),

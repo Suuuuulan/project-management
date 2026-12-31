@@ -24,6 +24,7 @@ import documentRoutes from './routes/documents';
 import dashboardRoutes from './routes/dashboard';
 import auditRoutes from './routes/audit';
 import reportRoutes from './routes/reports';
+import deductionRoutes from './routes/deductions';
 
 const app = express();
 
@@ -65,6 +66,7 @@ app.use('/api', documentRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/audit-logs', auditRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api', deductionRoutes);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: '接口不存在' });

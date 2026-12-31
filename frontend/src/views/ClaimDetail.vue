@@ -20,6 +20,8 @@
         <el-descriptions-item label="提报日期">{{ String(claim.claim_date || '').slice(0, 10) }}</el-descriptions-item>
         <el-descriptions-item label="提报金额"><strong>{{ fmtMoney(claim.claimed_amount) }} 元</strong></el-descriptions-item>
         <el-descriptions-item label="核定金额"><strong style="color:#2563eb">{{ claim.approved_amount === null || claim.approved_amount === undefined ? '待核定' : `${fmtMoney(claim.approved_amount)} 元` }}</strong></el-descriptions-item>
+        <el-descriptions-item label="罚款/扣款"><strong style="color:#dc2626">{{ fmtMoney(claim.deduction_total) }} 元</strong></el-descriptions-item>
+        <el-descriptions-item label="净核定工程款"><strong style="color:#059669">{{ claim.net_approved_amount === null || claim.net_approved_amount === undefined ? '-' : `${fmtMoney(claim.net_approved_amount)} 元` }}</strong></el-descriptions-item>
         <el-descriptions-item label="核定日期">{{ claim.approved_date ? String(claim.approved_date).slice(0, 10) : '-' }}</el-descriptions-item>
         <el-descriptions-item label="创建时间" :span="2">{{ String(claim.created_at || '').slice(0, 16).replace('T', ' ') }}</el-descriptions-item>
       </el-descriptions>
@@ -107,7 +109,17 @@
           <el-table-column prop="method" label="方式" />
           <el-table-column label="金额" align="right"><template #default="{ row }">{{ fmtMoney(row.amount) }}</template></el-table-column>
         </el-table>
-        <div class="muted" style="margin-top:12px">开票、收款请在项目详情的「发票」「付款」页签录入。</div>
+        <div class="muted" style="margin:12px 0 6px">罚款/扣款（合计 {{ fmtMoney(claim.deduction_total) }} 元）</div>
+        <el-table :data="claim.deductions || []" size="small" border empty-text="暂无罚款/扣款">
+          <el-table-column prop="team_name" label="班组" width="85" />
+          <el-table-column label="责任人" width="85"><template #default="{ row }">{{ row.worker_name || row.person_name }}</template></el-table-column>
+          <el-table-column label="金额" align="right" width="90"><template #default="{ row }"><span style="color:#dc2626">{{ fmtMoney(row.amount) }}</span></template></el-table-column>
+          <el-table-column prop="reason" label="原因" min-width="130" show-overflow-tooltip />
+        </el-table>
+        <div style="margin-top:10px" class="no-print">
+          <el-button link type="primary" @click="$router.push({ path: `/projects/${claim.project_id}`, query: { tab: 'deductions' } })">管理项目罚款/扣款</el-button>
+        </div>
+        <div class="muted" style="margin-top:8px">开票、收款请在项目详情的「发票」「付款」页签录入。</div>
       </div>
     </div>
   </div>

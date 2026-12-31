@@ -138,11 +138,12 @@ router.post('/projects/:id/payments', requireRoles('boss', 'manager', 'pm'), asy
       [claim.id]
     );
     const paid = D(paidR.rows[0].paid);
-    const approved = D(claim.approved_amount || 0);
-    const status = paid.greaterThanOrEqualTo(approved) ? 'paid' : 'partial_paid';
+    const ddR = await query(`SELECT COALESCE(SUM(amount),0) AS total FROM deductions WHERE claim_id=$1 AND is_deleted=FALSE`, [claim.id]);
+    const netApproved = D(claim.approved_amount || 0).minus(D(ddR.rows[0].total));
+    const status = paid.greaterThanOrEqualTo(netApproved) ? 'paid' : 'partial_paid';
     await query(`UPDATE output_claims SET status=$1 WHERE id=$2`, [status, claim.id]);
-    if (paid.greaterThan(approved)) {
-      warning = `该提报单累计收款 ${round2(paid)} 已超过核定金额 ${round2(approved)}`;
+    if (paid.greaterThan(netApproved)) {
+      warning = `该提报单累计收款 ${round2(paid)} 已超过扣除罚款/扣款后的净核定金额 ${round2(netApproved)}`;
     }
   }
   const pay = r.rows[0];
@@ -163,7 +164,9 @@ router.delete('/projects/:id/payments/:pid', requireRoles('boss', 'manager'), as
       const c = claimR.rows[0];
       const paidR = await query(`SELECT COALESCE(SUM(amount),0) AS paid FROM payments WHERE claim_id=$1 AND is_deleted=FALSE`, [c.id]);
       const paid = D(paidR.rows[0].paid);
-      const status = paid.greaterThanOrEqualTo(D(c.approved_amount || 0)) ? 'paid' : paid.greaterThan(0) ? 'partial_paid' : 'invoiced';
+      const ddR = await query(`SELECT COALESCE(SUM(amount),0) AS total FROM deductions WHERE claim_id=$1 AND is_deleted=FALSE`, [c.id]);
+      const netApproved = D(c.approved_amount || 0).minus(D(ddR.rows[0].total));
+      const status = paid.greaterThanOrEqualTo(netApproved) ? 'paid' : paid.greaterThan(0) ? 'partial_paid' : 'invoiced';
       await query(`UPDATE output_claims SET status=$1 WHERE id=$2`, [status, c.id]);
     }
   }

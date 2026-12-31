@@ -22,6 +22,7 @@
       <div class="stat-card"><div class="label">合同预估额（元）</div><div class="value">{{ fmtMoney(m.contract_amount) }}</div><div class="sub">变更 {{ fmtMoney(m.contract_change_amount) }}</div></div>
       <div class="stat-card"><div class="label">累计产值（元）</div><div class="value">{{ fmtMoney(m.output_value) }}</div><div class="sub">完成 {{ fmtMoney(m.completed_quantity) }} / {{ fmtMoney(m.total_quantity) }} ㎡</div></div>
       <div class="stat-card"><div class="label">累计提报 / 核定（元）</div><div class="value">{{ fmtMoney(m.claimed_total) }}</div><div class="sub">核定 {{ fmtMoney(m.approved_total) }}</div></div>
+      <div class="stat-card"><div class="label">罚款/扣款（元）</div><div class="value" style="color:#dc2626">{{ fmtMoney(m.deductions_total) }}</div><div class="sub">净核定工程款 {{ fmtMoney(m.net_approved_total) }}</div></div>
       <div class="stat-card"><div class="label">累计开票 / 收款（元）</div><div class="value">{{ fmtMoney(m.invoiced_total) }}</div><div class="sub">已收 {{ fmtMoney(m.paid_total) }}</div></div>
       <div class="stat-card"><div class="label">应收（元）</div><div class="value" style="color:#dc2626">{{ fmtMoney(m.receivable) }}</div><div class="sub">应付进度款 {{ fmtMoney(m.payable) }} · 欠付 {{ fmtMoney(m.outstanding) }}</div></div>
       <div class="stat-card"><div class="label">质保金（元）</div><div class="value">{{ fmtMoney(m.warranty_amount) }}</div><div class="sub">到期 {{ m.warranty_expiry || '未设置' }}</div></div>
@@ -93,6 +94,8 @@
               <el-table-column label="提报日期" width="105"><template #default="{ row }">{{ String(row.claim_date).slice(0, 10) }}</template></el-table-column>
               <el-table-column label="提报金额" width="115" align="right"><template #default="{ row }"><span class="money">{{ fmtMoney(row.claimed_amount) }}</span></template></el-table-column>
               <el-table-column label="核定金额" width="115" align="right"><template #default="{ row }">{{ row.approved_amount === null ? '-' : fmtMoney(row.approved_amount) }}</template></el-table-column>
+              <el-table-column label="扣款" width="100" align="right"><template #default="{ row }"><span style="color:#dc2626">{{ fmtMoney(row.deduction_total) }}</span></template></el-table-column>
+              <el-table-column label="净核定" width="115" align="right"><template #default="{ row }">{{ row.net_approved_amount === null ? '-' : fmtMoney(row.net_approved_amount) }}</template></el-table-column>
               <el-table-column label="已开票" width="110" align="right"><template #default="{ row }">{{ fmtMoney(row.invoiced_total) }}</template></el-table-column>
               <el-table-column label="已收款" width="110" align="right"><template #default="{ row }">{{ fmtMoney(row.paid_total) }}</template></el-table-column>
               <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag size="small" :type="claimTag(row.status)">{{ CLAIM_STATUS_LABELS[row.status] }}</el-tag></template></el-table-column>
@@ -101,6 +104,60 @@
           </div>
           <div style="display:flex;justify-content:flex-end;margin-top:12px">
             <el-pagination v-model:current-page="claimsPage" :page-size="10" :total="claimsTotal" layout="total, prev, pager, next" @current-change="loadClaims" />
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane label="罚款/扣款" name="deductions">
+          <div class="action-row" style="margin-bottom:12px">
+            <el-button v-if="hasRole('boss','manager','pm')" type="primary" :icon="Plus" @click="openDeduction()">新增罚款/扣款</el-button>
+            <span class="muted">扣款记录具体到班组及个人，并在项目工程款中扣除（净核定 = 累计核定 − 罚款/扣款）</span>
+          </div>
+          <div class="stat-grid" style="margin-bottom:12px">
+            <div class="stat-card"><div class="label">扣款合计（元）</div><div class="value" style="color:#dc2626">{{ fmtMoney(deductionsTotal) }}</div></div>
+            <div class="stat-card"><div class="label">扣款笔数</div><div class="value">{{ deductionsAllCount }}</div></div>
+            <div class="stat-card"><div class="label">涉及班组</div><div class="value">{{ deductionByTeam.length }}</div></div>
+            <div class="stat-card"><div class="label">涉及个人</div><div class="value">{{ deductionByPerson.length }}</div></div>
+          </div>
+          <div class="table-wrap">
+            <el-table :data="deductions" size="small" stripe v-loading="deductionsLoading" style="min-width: 1020px">
+              <el-table-column label="扣款日期" width="105"><template #default="{ row }">{{ String(row.deduct_date).slice(0, 10) }}</template></el-table-column>
+              <el-table-column label="关联提报单" width="120"><template #default="{ row }">{{ row.claim_period || '-' }}</template></el-table-column>
+              <el-table-column prop="deduct_type" label="类型" width="105" />
+              <el-table-column prop="team_name" label="班组" width="95" />
+              <el-table-column label="责任人" width="95"><template #default="{ row }">{{ row.worker_name || row.person_name }}</template></el-table-column>
+              <el-table-column label="扣款金额（元）" width="120" align="right"><template #default="{ row }"><span class="money" style="color:#dc2626">{{ fmtMoney(row.amount) }}</span></template></el-table-column>
+              <el-table-column prop="reason" label="扣款原因" min-width="180" show-overflow-tooltip />
+              <el-table-column prop="note" label="备注" min-width="110" show-overflow-tooltip />
+              <el-table-column prop="created_by_name" label="录入人" width="85" />
+              <el-table-column label="操作" width="125" fixed="right" v-if="hasRole('boss','manager','pm')">
+                <template #default="{ row }">
+                  <el-button link type="primary" size="small" @click="openDeduction(row)">编辑</el-button>
+                  <el-button link type="danger" size="small" @click="removeDeduction(row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:12px">
+            <el-pagination v-model:current-page="deductionsPage" :page-size="10" :total="deductionsAllCount" layout="total, prev, pager, next" @current-change="loadDeductions" />
+          </div>
+          <div class="two-col section-gap">
+            <div>
+              <div class="card-title">按班组汇总</div>
+              <el-table :data="deductionByTeam" size="small" border empty-text="暂无数据">
+                <el-table-column prop="team_name" label="班组" />
+                <el-table-column prop="count" label="笔数" width="70" align="right" />
+                <el-table-column label="扣款金额（元）" align="right"><template #default="{ row }"><span style="color:#dc2626">{{ fmtMoney(row.amount) }}</span></template></el-table-column>
+              </el-table>
+            </div>
+            <div>
+              <div class="card-title">按个人汇总</div>
+              <el-table :data="deductionByPerson" size="small" border empty-text="暂无数据">
+                <el-table-column prop="team_name" label="班组" width="95" />
+                <el-table-column prop="person_name" label="责任人" />
+                <el-table-column prop="count" label="笔数" width="65" align="right" />
+                <el-table-column label="扣款金额（元）" align="right"><template #default="{ row }"><span style="color:#dc2626">{{ fmtMoney(row.amount) }}</span></template></el-table-column>
+              </el-table>
+            </div>
           </div>
         </el-tab-pane>
 
@@ -272,6 +329,49 @@
       <template #footer><el-button @click="paymentDialog.visible = false">取消</el-button><el-button type="primary" :loading="saving" @click="savePayment">保存</el-button></template>
     </el-dialog>
 
+    <!-- 罚款/扣款 -->
+    <el-dialog v-model="deductionDialog.visible" :title="deductionDialog.id ? '编辑罚款/扣款' : '新增罚款/扣款'" width="500px" append-to-body>
+      <el-form label-width="100px">
+        <el-form-item label="扣款日期"><el-date-picker v-model="deductionDialog.deduct_date" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
+        <el-form-item label="关联提报单">
+          <el-select v-model="deductionDialog.claim_id" clearable placeholder="选填，可关联具体产值提报单" style="width:100%">
+            <el-option v-for="c in claimOptions" :key="c.id" :label="`${c.period_label}（${CLAIM_STATUS_LABELS[c.status]}）`" :value="c.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="扣款类型" required>
+          <el-select v-model="deductionDialog.deduct_type" filterable allow-create style="width:100%">
+            <el-option label="罚款/扣款" value="罚款/扣款" />
+            <el-option label="安全罚款" value="安全罚款" />
+            <el-option label="质量扣款" value="质量扣款" />
+            <el-option label="进度罚款" value="进度罚款" />
+            <el-option label="材料损耗" value="材料损耗" />
+            <el-option label="其他" value="其他" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="所属班组" required>
+          <el-select v-model="deductionDialog.team_id" style="width:100%" @change="onDeductionTeamChange">
+            <el-option v-for="t in teams" :key="t.id" :label="t.name" :value="t.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="责任人（工人）">
+          <el-select v-model="deductionDialog.worker_id" clearable filterable style="width:100%" placeholder="选择工人，或下方填写姓名" @change="onDeductionWorkerChange">
+            <el-option v-for="w in deductionWorkers" :key="w.id" :label="w.name" :value="w.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="责任人姓名" required>
+          <el-input v-model="deductionDialog.person_name" placeholder="选择工人后自动填充，也可手动填写" />
+        </el-form-item>
+        <el-form-item label="扣款金额(元)" required>
+          <el-input-number v-model="deductionDialog.amount" :min="0" :precision="2" style="width:100%" />
+        </el-form-item>
+        <el-form-item label="扣款原因" required>
+          <el-input v-model="deductionDialog.reason" type="textarea" :rows="3" placeholder="必填，写清楚具体原因" />
+        </el-form-item>
+        <el-form-item label="备注"><el-input v-model="deductionDialog.note" /></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="deductionDialog.visible = false">取消</el-button><el-button type="primary" :loading="saving" @click="saveDeduction">保存</el-button></template>
+    </el-dialog>
+
     <!-- 垫付材料 -->
     <el-dialog v-model="materialDialog.visible" :title="materialDialog.id ? '编辑垫付材料' : '录入垫付材料'" width="460px" append-to-body>
       <el-form label-width="100px">
@@ -305,11 +405,13 @@ const id = Number(route.params.id);
 const loading = ref(false);
 const saving = ref(false);
 const project = ref<any>({});
-const activeTab = ref('overview');
+const validTabs = ['overview', 'structure', 'claims', 'deductions', 'invoices', 'payments', 'labor', 'materials', 'documents', 'audit'];
+const activeTab = ref(typeof route.query.tab === 'string' && validTabs.includes(route.query.tab) ? route.query.tab : 'overview');
 const m = computed<any>(() => project.value.metrics || {});
 const docsCount = ref(0);
 
 const claims = ref<any[]>([]);
+const claimOptions = ref<any[]>([]);
 const claimsTotal = ref(0);
 const claimsPage = ref(1);
 const structureZones = ref<any[]>([]);
@@ -318,6 +420,15 @@ const payments = ref<any[]>([]);
 const materials = ref<any[]>([]);
 const materialsTotal = ref('0.00');
 const materialsPending = ref('0.00');
+const deductions = ref<any[]>([]);
+const deductionsTotal = ref('0.00');
+const deductionsAllCount = ref(0);
+const deductionByTeam = ref<any[]>([]);
+const deductionByPerson = ref<any[]>([]);
+const deductionsPage = ref(1);
+const deductionsLoading = ref(false);
+const teams = ref<any[]>([]);
+const deductionWorkers = ref<any[]>([]);
 const auditItems = ref<any[]>([]);
 const auditLoading = ref(false);
 
@@ -329,6 +440,7 @@ const claimDialog = reactive<any>({ visible: false, claim_type: 'monthly', perio
 const invoiceDialog = reactive<any>({ visible: false, invoice_no: '', invoice_date: new Date().toISOString().slice(0, 10), claim_id: null, amount: 0, tax_rate: 9, note: '' });
 const paymentDialog = reactive<any>({ visible: false, claim_id: null, pay_date: new Date().toISOString().slice(0, 10), amount: 0, method: '银行转账', note: '' });
 const materialDialog = reactive<any>({ visible: false, id: null, advance_date: new Date().toISOString().slice(0, 10), item_name: '', amount: 0, payer: '', reclaimable: false, reclaimed: false, note: '' });
+const deductionDialog = reactive<any>({ visible: false, id: null, deduct_date: new Date().toISOString().slice(0, 10), claim_id: null, deduct_type: '罚款/扣款', team_id: null, worker_id: null, person_name: '', amount: 0, reason: '', note: '' });
 
 function claimTag(status: string) {
   return ({ submitted: 'warning', approved: 'primary', invoiced: 'info', partial_paid: 'warning', paid: 'success' } as any)[status] || 'info';
@@ -372,6 +484,25 @@ async function loadMaterials() {
   materialsTotal.value = res.data.total_amount;
   materialsPending.value = res.data.pending_reclaim;
 }
+async function loadDeductions() {
+  deductionsLoading.value = true;
+  try {
+    const res = await api.get(`/projects/${id}/deductions`, { params: { page: deductionsPage.value, pageSize: 10 } });
+    deductions.value = res.data.items;
+    deductionsTotal.value = res.data.total_amount;
+    deductionsAllCount.value = res.data.total;
+    deductionByTeam.value = res.data.by_team;
+    deductionByPerson.value = res.data.by_person;
+  } finally {
+    deductionsLoading.value = false;
+  }
+}
+async function ensureTeams() {
+  if (!teams.value.length) {
+    const res = await api.get('/teams', { params: { pageSize: 200 } });
+    teams.value = res.data.items;
+  }
+}
 async function loadAudit() {
   if (!hasRole('boss', 'manager')) return;
   auditLoading.value = true;
@@ -388,6 +519,7 @@ async function reloadAll() {
   try {
     await loadProject();
     await Promise.all([loadClaims(), loadStructureZones()]);
+    if (activeTab.value === 'deductions') await loadDeductions();
     if (activeTab.value === 'invoices') await loadInvoices();
     if (activeTab.value === 'payments') await loadPayments();
     if (activeTab.value === 'materials') await loadMaterials();
@@ -399,6 +531,7 @@ async function reloadAll() {
 
 async function onTabChange(tab: string) {
   if (tab === 'claims') await loadClaims();
+  if (tab === 'deductions') await loadDeductions();
   if (tab === 'invoices') await loadInvoices();
   if (tab === 'payments') await loadPayments();
   if (tab === 'materials') await loadMaterials();
@@ -508,6 +641,71 @@ async function removeMaterial(row: any) {
   await api.delete(`/projects/${id}/material-advances/${row.id}`);
   ElMessage.success('已删除');
   await loadMaterials();
+}
+
+async function loadDeductionWorkers(teamId: number) {
+  if (!teamId) { deductionWorkers.value = []; return; }
+  const res = await api.get('/workers', { params: { team_id: teamId, pageSize: 200 } });
+  deductionWorkers.value = res.data.items;
+}
+async function onDeductionTeamChange(teamId: number) {
+  deductionDialog.worker_id = null;
+  deductionDialog.person_name = '';
+  await loadDeductionWorkers(teamId);
+}
+function onDeductionWorkerChange(workerId: number) {
+  const w = deductionWorkers.value.find((x) => x.id === workerId);
+  if (w) deductionDialog.person_name = w.name;
+}
+async function openDeduction(row?: any) {
+  await ensureTeams();
+  const allClaims = await api.get(`/projects/${id}/claims`, { params: { pageSize: 200 } });
+  claimOptions.value = allClaims.data.items;
+  Object.assign(deductionDialog, {
+    visible: true, id: row?.id || null,
+    deduct_date: row?.deduct_date ? String(row.deduct_date).slice(0, 10) : new Date().toISOString().slice(0, 10),
+    claim_id: row?.claim_id || null,
+    deduct_type: row?.deduct_type || '罚款/扣款',
+    team_id: row?.team_id || null,
+    worker_id: row?.worker_id || null,
+    person_name: row?.person_name || row?.worker_name || '',
+    amount: row ? Number(row.amount) : 0,
+    reason: row?.reason || '',
+    note: row?.note || '',
+  });
+  deductionWorkers.value = [];
+  if (deductionDialog.team_id) await loadDeductionWorkers(deductionDialog.team_id);
+  if (!deductionDialog.person_name && deductionDialog.worker_id) {
+    const w = deductionWorkers.value.find((x) => x.id === deductionDialog.worker_id);
+    if (w) deductionDialog.person_name = w.name;
+  }
+}
+async function saveDeduction() {
+  if (!deductionDialog.team_id) return ElMessage.warning('请选择所属班组');
+  if (!deductionDialog.person_name || !deductionDialog.person_name.trim()) return ElMessage.warning('请选择责任人或填写责任人姓名');
+  if (!deductionDialog.amount || Number(deductionDialog.amount) <= 0) return ElMessage.warning('请输入扣款金额');
+  if (!deductionDialog.reason || !deductionDialog.reason.trim()) return ElMessage.warning('请填写扣款原因');
+  saving.value = true;
+  try {
+    const payload = { ...deductionDialog };
+    if (payload.worker_id) {
+      const w = deductionWorkers.value.find((x) => x.id === payload.worker_id);
+      if (w) payload.person_name = w.name;
+    }
+    if (payload.id) await api.put(`/projects/${id}/deductions/${payload.id}`, payload);
+    else await api.post(`/projects/${id}/deductions`, payload);
+    ElMessage.success('已保存，已在工程款中扣除并记入日志');
+    deductionDialog.visible = false;
+    await Promise.all([loadDeductions(), loadClaims(), loadProject()]);
+  } finally {
+    saving.value = false;
+  }
+}
+async function removeDeduction(row: any) {
+  await ElMessageBox.confirm(`确认删除对「${row.team_name} / ${row.worker_name || row.person_name}」的扣款 ${fmtMoney(row.amount)} 元？（软删除）`, '删除确认', { type: 'warning' });
+  await api.delete(`/projects/${id}/deductions/${row.id}`);
+  ElMessage.success('已删除，工程款已同步恢复');
+  await Promise.all([loadDeductions(), loadClaims(), loadProject()]);
 }
 
 onMounted(reloadAll);

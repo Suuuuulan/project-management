@@ -36,11 +36,13 @@ router.get('/projects/:id/claims', async (req, res) => {
   const r = await query(
     `SELECT oc.*, u.real_name AS created_by_name,
        COALESCE(iv.invoiced_total,0) AS invoiced_total,
-       COALESCE(py.paid_total,0) AS paid_total
+       COALESCE(py.paid_total,0) AS paid_total,
+       COALESCE(dd.deduction_total,0) AS deduction_total
      FROM output_claims oc
      LEFT JOIN users u ON u.id=oc.created_by
      LEFT JOIN (SELECT claim_id, SUM(amount) invoiced_total FROM invoices WHERE is_deleted=FALSE AND claim_id IS NOT NULL GROUP BY claim_id) iv ON iv.claim_id=oc.id
      LEFT JOIN (SELECT claim_id, SUM(amount) paid_total FROM payments WHERE is_deleted=FALSE AND claim_id IS NOT NULL GROUP BY claim_id) py ON py.claim_id=oc.id
+     LEFT JOIN (SELECT claim_id, SUM(amount) deduction_total FROM deductions WHERE is_deleted=FALSE AND claim_id IS NOT NULL GROUP BY claim_id) dd ON dd.claim_id=oc.id
      WHERE oc.project_id=$1 AND oc.is_deleted=FALSE
      ORDER BY oc.claim_date DESC, oc.id DESC LIMIT $2 OFFSET $3`,
     [project.id, pageSize, offset]
@@ -50,6 +52,8 @@ router.get('/projects/:id/claims', async (req, res) => {
       ...x,
       claimed_amount: round2(x.claimed_amount),
       approved_amount: x.approved_amount === null ? null : round2(x.approved_amount),
+      deduction_total: round2(x.deduction_total),
+      net_approved_amount: x.approved_amount === null ? null : round2(D(x.approved_amount).minus(D(x.deduction_total))),
       invoiced_total: round2(x.invoiced_total),
       paid_total: round2(x.paid_total),
     })),
@@ -186,12 +190,25 @@ router.get('/claims/:id', async (req, res) => {
   );
   const invoices = await query(`SELECT * FROM invoices WHERE claim_id=$1 AND is_deleted=FALSE ORDER BY id`, [claim.id]);
   const payments = await query(`SELECT * FROM payments WHERE claim_id=$1 AND is_deleted=FALSE ORDER BY id`, [claim.id]);
+  const deductions = await query(
+    `SELECT d.*, t.name AS team_name, COALESCE(w.name, d.person_name) AS worker_name, u.real_name AS created_by_name
+     FROM deductions d
+     JOIN teams t ON t.id=d.team_id
+     LEFT JOIN workers w ON w.id=d.worker_id
+     LEFT JOIN users u ON u.id=d.created_by
+     WHERE d.claim_id=$1 AND d.is_deleted=FALSE ORDER BY d.deduct_date DESC, d.id DESC`,
+    [claim.id]
+  );
+  const deductionTotal = sum(deductions.rows.map((x: any) => x.amount));
   res.json({
     ...claim,
     claimed_amount: round2(claim.claimed_amount),
     approved_amount: claim.approved_amount === null ? null : round2(claim.approved_amount),
+    deduction_total: round2(deductionTotal),
+    net_approved_amount: claim.approved_amount === null ? null : round2(D(claim.approved_amount).minus(deductionTotal)),
     items: items.rows.map((x: any) => ({ ...x, quantity: round2(x.quantity), unit_price: round2(x.unit_price), amount: round2(x.amount) })),
     documents: docs.rows,
+    deductions: deductions.rows.map((x: any) => ({ ...x, amount: round2(x.amount) })),
     invoices: invoices.rows.map((x: any) => ({ ...x, amount: round2(x.amount) })),
     payments: payments.rows.map((x: any) => ({ ...x, amount: round2(x.amount) })),
   });

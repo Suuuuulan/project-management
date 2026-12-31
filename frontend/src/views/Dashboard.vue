@@ -90,6 +90,7 @@
                   <th>状态</th>
                   <th style="width: 140px">施工进度</th>
                   <th class="num">累计核定</th>
+                  <th class="num">罚款/扣款</th>
                   <th class="num">应收</th>
                   <th>预警</th>
                 </tr>
@@ -108,6 +109,7 @@
                     </div>
                   </td>
                   <td class="num">{{ fmtMoney(p.metrics.approved_total) }}</td>
+                  <td class="num" style="color:#fda4af">{{ fmtMoney(p.metrics.deductions_total) }}</td>
                   <td class="num" :class="{ danger: Number(p.metrics.receivable) > 0 }">{{ fmtMoney(p.metrics.receivable) }}</td>
                   <td>
                     <span v-if="p.metrics.warnings.length" class="warn-count">{{ p.metrics.warnings.length }} 条</span>
@@ -115,7 +117,7 @@
                   </td>
                 </tr>
                 <tr v-if="!sortedProjects.length">
-                  <td colspan="6" class="empty-cell">暂无项目数据</td>
+                  <td colspan="7" class="empty-cell">暂无项目数据</td>
                 </tr>
               </tbody>
             </table>
@@ -191,7 +193,7 @@ const kpiCards = computed(() => [
   },
   { label: '合同预估总额（元）', value: fmtMoney(totals.value.contract_amount), tone: 'blue', sub: `完成面积 ${fmtMoney(totals.value.completed_quantity)} ㎡` },
   { label: '累计产值（元）', value: fmtMoney(totals.value.output_value), tone: 'violet', sub: '按完成量 × 对甲方单价' },
-  { label: '累计核定（元）', value: fmtMoney(totals.value.approved_total), tone: 'emerald', sub: `累计提报 ${fmtMoney(totals.value.claimed_total)}` },
+  { label: '累计核定（元）', value: fmtMoney(totals.value.approved_total), tone: 'emerald', sub: `提报 ${fmtMoney(totals.value.claimed_total)} · 扣款 ${fmtMoney(totals.value.deductions_total)}` },
   { label: '累计开票（元）', value: fmtMoney(totals.value.invoiced_total), tone: 'sky', sub: `累计收款 ${fmtMoney(totals.value.paid_total)}` },
   { label: '应收（元）', value: fmtMoney(totals.value.receivable), tone: 'amber', sub: `应付进度款 ${fmtMoney(totals.value.payable)}` },
   { label: '甲方欠付（元）', value: fmtMoney(totals.value.outstanding), tone: 'rose', sub: '按进度款比例计算' },

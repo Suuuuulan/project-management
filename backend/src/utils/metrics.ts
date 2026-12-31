@@ -23,10 +23,12 @@ function buildProjectMetrics(r: any) {
   const approved = D(r.approved_total);
   const invoiced = D(r.invoiced_total);
   const paid = D(r.paid_total);
+  const deductions = D(r.deduction_total);
+  const netApproved = approved.minus(deductions);
   const progressRatio = D(r.progress_pay_ratio || 0);
-  const payable = approved.times(progressRatio).dividedBy(100);
+  const payable = netApproved.times(progressRatio).dividedBy(100);
   const outstanding = max0(payable.minus(paid));
-  const receivable = approved.minus(paid);
+  const receivable = netApproved.minus(paid);
   const warrantyAmount = contractEstimated.times(D(r.warranty_ratio || 0)).dividedBy(100);
   const warrantyExpiry = addMonths(
     r.completion_date || r.expected_end_date || null,
@@ -34,7 +36,7 @@ function buildProjectMetrics(r: any) {
   );
   const warnings: string[] = [];
   if (Number(r.submitted_count) > 0) warnings.push(`有 ${r.submitted_count} 笔提报待甲方核定`);
-  if (D(outstanding).greaterThan(0) && approved.greaterThan(0)) {
+  if (D(outstanding).greaterThan(0) && netApproved.greaterThan(0)) {
     warnings.push(`甲方欠付进度款 ${round2(outstanding)} 元`);
   }
   if (warrantyExpiry) {
@@ -55,6 +57,8 @@ function buildProjectMetrics(r: any) {
     output_value: round2(outputValue),
     claimed_total: round2(claimed),
     approved_total: round2(approved),
+    deductions_total: round2(deductions),
+    net_approved_total: round2(netApproved),
     invoiced_total: round2(invoiced),
     paid_total: round2(paid),
     receivable: round2(receivable),
@@ -81,6 +85,7 @@ SELECT p.id, p.name, p.location, p.client_name, p.company_id, p.manager_user_id,
        COALESCE(cl.claimed_total,0) AS claimed_total,
        COALESCE(cl.approved_total,0) AS approved_total,
        COALESCE(cl.submitted_count,0) AS submitted_count,
+       COALESCE(dd.deduction_total,0) AS deduction_total,
        COALESCE(iv.invoiced_total,0) AS invoiced_total,
        COALESCE(py.paid_total,0) AS paid_total
 FROM projects p
@@ -128,6 +133,9 @@ LEFT JOIN (
   WHERE oc.is_deleted = FALSE
   GROUP BY oc.project_id
 ) cl ON cl.project_id = p.id
+LEFT JOIN (
+  SELECT project_id, SUM(amount) AS deduction_total FROM deductions WHERE is_deleted = FALSE GROUP BY project_id
+) dd ON dd.project_id = p.id
 LEFT JOIN (
   SELECT project_id, SUM(amount) AS invoiced_total FROM invoices WHERE is_deleted = FALSE GROUP BY project_id
 ) iv ON iv.project_id = p.id

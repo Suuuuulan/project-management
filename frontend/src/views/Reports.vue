@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h2 class="page-title">项目利润简表</h2>
-        <div class="muted">利润 = 累计核定 − 班组包干成本 − 日工成本 − 垫付材料</div>
+        <div class="muted">利润 = 累计核定 − 罚款/扣款 − 班组包干成本 − 日工成本 − 垫付材料</div>
       </div>
       <div class="action-row">
         <el-select v-model="companyId" clearable placeholder="全部公司" style="width:200px" @change="load">
@@ -17,7 +17,7 @@
 
     <template v-else>
       <div class="stat-grid" v-loading="loading" style="margin-bottom:16px">
-        <div class="stat-card"><div class="label">累计核定收入</div><div class="value">{{ fmtMoney(totals.approved_total) }}</div><div class="sub">累计产值 {{ fmtMoney(totals.output_value) }}</div></div>
+        <div class="stat-card"><div class="label">净核定收入</div><div class="value">{{ fmtMoney(totals.net_approved_total) }}</div><div class="sub">核定 {{ fmtMoney(totals.approved_total) }} · 扣款 {{ fmtMoney(totals.deductions_total) }}</div></div>
         <div class="stat-card"><div class="label">总成本</div><div class="value">{{ fmtMoney(totals.total_cost) }}</div><div class="sub">包干 {{ fmtMoney(totals.package_cost) }} · 日工 {{ fmtMoney(totals.day_cost) }} · 垫付 {{ fmtMoney(totals.material_cost) }}</div></div>
         <div class="stat-card"><div class="label">利润</div><div class="value" :style="{ color: Number(totals.profit) < 0 ? '#dc2626' : '#059669' }">{{ fmtMoney(totals.profit) }}</div><div class="sub">利润率 {{ totals.profit_margin || 0 }}%</div></div>
         <div class="stat-card"><div class="label">应收</div><div class="value">{{ fmtMoney(totals.receivable) }}</div></div>
@@ -32,6 +32,8 @@
             <el-table-column label="合同额" align="right" min-width="110"><template #default="{ row }">{{ fmtMoney(row.contract_amount) }}</template></el-table-column>
             <el-table-column label="累计产值" align="right" min-width="110"><template #default="{ row }">{{ fmtMoney(row.output_value) }}</template></el-table-column>
             <el-table-column label="累计核定" align="right" min-width="110"><template #default="{ row }">{{ fmtMoney(row.approved_total) }}</template></el-table-column>
+            <el-table-column label="罚款/扣款" align="right" min-width="100"><template #default="{ row }"><span style="color:#dc2626">{{ fmtMoney(row.deductions_total) }}</span></template></el-table-column>
+            <el-table-column label="净核定" align="right" min-width="110"><template #default="{ row }">{{ fmtMoney(row.net_approved_total) }}</template></el-table-column>
             <el-table-column label="总成本" align="right" min-width="110"><template #default="{ row }">{{ fmtMoney(row.total_cost) }}</template></el-table-column>
             <el-table-column label="利润" align="right" min-width="110"><template #default="{ row }"><span class="money" :style="{ color: Number(row.profit) < 0 ? '#dc2626' : '#059669' }">{{ fmtMoney(row.profit) }}</span></template></el-table-column>
             <el-table-column label="利润率" width="80" align="right"><template #default="{ row }">{{ row.profit_margin }}%</template></el-table-column>
@@ -50,6 +52,8 @@
             <el-table-column label="合同额" align="right" min-width="105"><template #default="{ row }">{{ fmtMoney(row.contract_amount) }}</template></el-table-column>
             <el-table-column label="累计产值" align="right" min-width="105"><template #default="{ row }">{{ fmtMoney(row.output_value) }}</template></el-table-column>
             <el-table-column label="累计核定" align="right" min-width="105"><template #default="{ row }">{{ fmtMoney(row.approved_total) }}</template></el-table-column>
+            <el-table-column label="罚款/扣款" align="right" min-width="95"><template #default="{ row }"><span style="color:#dc2626">{{ fmtMoney(row.deductions_total) }}</span></template></el-table-column>
+            <el-table-column label="净核定" align="right" min-width="105"><template #default="{ row }">{{ fmtMoney(row.net_approved_total) }}</template></el-table-column>
             <el-table-column label="包干成本" align="right" min-width="100"><template #default="{ row }">{{ fmtMoney(row.package_cost) }}</template></el-table-column>
             <el-table-column label="日工成本" align="right" min-width="95"><template #default="{ row }">{{ fmtMoney(row.day_cost) }}</template></el-table-column>
             <el-table-column label="垫付材料" align="right" min-width="95"><template #default="{ row }">{{ fmtMoney(row.material_cost) }}</template></el-table-column>

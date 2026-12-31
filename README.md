@@ -98,6 +98,7 @@ npm run dev          # http://localhost:5173 ，/api 代理到 3001
    - 概览：合同、付款条款、合同变更/签证、项目指标
    - 区域与进度：楼栋-楼层-区域树、图纸总量、区域改量（必填原因并记日志）、进度/改量记录抽屉
    - 产值提报：月度固定自动汇总 / 节点手选区域，跳转提报单详情
+   - 罚款/扣款：新增/编辑/删除项目罚款扣款，关联产值提报单，具体到班组和个人，填写原因；按班组、按个人汇总；在工程款中扣除（净核定 = 累计核定 − 罚款扣款）
    - 发票：录入（须核定后，累计开票超核定警告并要求备注）、软删除
    - 付款：录入（须开票后）、软删除，自动更新提报单状态（部分收款/已结清）
    - 班组工资：日工考勤录入（同步区域进度）、班组包干单价（仅老板/管理）、班组结算单、工资发放/借支
@@ -118,6 +119,7 @@ npm run dev          # http://localhost:5173 ，/api 代理到 3001
 - **进度提报**：面积/百分比互算，必选班组；允许超过图纸总量但返回警告（建议改量或核对），照片上传后走 `sharp` 压缩
 - **日工与包干不重复计成本**：日工考勤绑定区域时可填「同步完成面积」，生成 `progress_records` 并写入 `attendance_id` 标记；该进度计入区域完成率与对甲方产值，但在班组结算包干成本中排除，日工成本按 `days × daily_wage` 计算
 - **月度提报**：汇总当月进度记录，自动扣除同期间已提报量，按合同单价生成明细；节点提报手动选区域和工程量
+- **罚款/扣款与工程款扣除**：每笔扣款记录所属班组、责任人（工人或手工姓名）、扣款类型、金额、原因、日期，可关联具体产值提报单；项目净核定工程款 = 累计核定 − 罚款/扣款，应收/应付进度款/欠付/利润均按净核定工程款计算；提报单详情同步显示关联扣款与净核定金额，收款达到净核定金额时视为结清
 - **状态流**：`submitted → approved → invoiced → partial_paid / paid`；开票在核定后，收款在开票后；累计开票超过累计核定需备注并警告放行
 - **付款条款**：应付进度款 = 累计核定 × 进度款比例；欠付 = max(应付 − 累计收款, 0)；应收 = 累计核定 − 累计收款；质保金 = 合同预估额 × 质保金比例；到期日 = 竣工日期/预计竣工日期 + 质保月数
 - **班组结算**：包干 = Σ(非日工进度量 × 班组包干单价)；日工 = Σ(出勤天数 × 日薪)；应得 = 包干 + 日工；未发余额 = 应得 − 已发工资 − 借支；已发超过应得时返回警告
@@ -173,6 +175,7 @@ docker compose exec -T app tar xzf - -C /app < backups/uploads_xxx.tar.gz
 - `GET /projects/:id/structure`、`GET/POST/PUT/DELETE /projects/:id/buildings|floors|zones`、`PUT /zones/:id/quantity`、`GET /zones/:id/quantity-changes`
 - `POST /progress-records`、`GET /zones/:id/progress`、`GET /projects/:id/progress-records`
 - `GET/POST /projects/:id/claims`、`GET /claims/:id`、`POST /claims/:id/approve`
+- `GET/POST /projects/:id/deductions`、`PUT/DELETE /projects/:id/deductions/:did`（罚款/扣款，含按班组/按个人汇总）
 - `GET/POST/DELETE /projects/:id/invoices`、`GET/POST/DELETE /projects/:id/payments`
 - `GET/POST/PUT/DELETE /teams`、`GET/POST/PUT/DELETE /workers`、`GET /workers/:id`
 - `GET/POST /projects/:id/team-rates`、`POST /attendance`、`GET /projects/:id/attendance`、`GET /projects/:id/team-settlement`

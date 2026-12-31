@@ -45,9 +45,11 @@ router.get('/project-profit', requireProfitPermission, async (req, res) => {
     const materialCost = D(matMap.get(p.id) || 0);
     const totalCost = packageCost.plus(dayCost).plus(materialCost);
     const approved = D(m.approved_total);
+    const deductions = D(m.deductions_total);
+    const netApproved = approved.minus(deductions);
     const output = D(m.output_value);
-    const profit = approved.minus(totalCost);
-    const outputProfit = output.minus(totalCost);
+    const profit = netApproved.minus(totalCost);
+    const outputProfit = output.minus(deductions).minus(totalCost);
     return {
       project_id: p.id,
       project_name: p.name,
@@ -57,12 +59,14 @@ router.get('/project-profit', requireProfitPermission, async (req, res) => {
       contract_amount: m.contract_amount,
       output_value: m.output_value,
       approved_total: m.approved_total,
+      deductions_total: m.deductions_total,
+      net_approved_total: round2(netApproved),
       package_cost: round2(packageCost),
       day_cost: round2(dayCost),
       material_cost: round2(materialCost),
       total_cost: round2(totalCost),
       profit: round2(profit),
-      profit_margin: pct(profit, approved),
+      profit_margin: pct(profit, netApproved),
       output_profit: round2(outputProfit),
       receivable: m.receivable,
       paid_total: m.paid_total,
@@ -75,29 +79,33 @@ router.get('/project-profit', requireProfitPermission, async (req, res) => {
       companyMap.set(it.company_id, {
         company_id: it.company_id, company_name: it.company_name,
         project_count: 0, contract_amount: D(0), output_value: D(0), approved_total: D(0),
+        deductions_total: D(0), net_approved_total: D(0),
         package_cost: D(0), day_cost: D(0), material_cost: D(0), total_cost: D(0),
         profit: D(0), receivable: D(0), paid_total: D(0),
       });
     }
     const c: any = companyMap.get(it.company_id);
     c.project_count += 1;
-    for (const k of ['contract_amount', 'output_value', 'approved_total', 'package_cost', 'day_cost', 'material_cost', 'total_cost', 'profit', 'receivable', 'paid_total']) {
+    for (const k of ['contract_amount', 'output_value', 'approved_total', 'deductions_total', 'net_approved_total', 'package_cost', 'day_cost', 'material_cost', 'total_cost', 'profit', 'receivable', 'paid_total']) {
       c[k] = c[k].plus((it as any)[k]);
     }
   }
   const companies = Array.from(companyMap.values()).map((c) => ({
     company_id: c.company_id, company_name: c.company_name, project_count: c.project_count,
     contract_amount: round2(c.contract_amount), output_value: round2(c.output_value),
-    approved_total: round2(c.approved_total), package_cost: round2(c.package_cost),
+    approved_total: round2(c.approved_total), deductions_total: round2(c.deductions_total),
+    net_approved_total: round2(c.net_approved_total), package_cost: round2(c.package_cost),
     day_cost: round2(c.day_cost), material_cost: round2(c.material_cost),
     total_cost: round2(c.total_cost), profit: round2(c.profit),
-    profit_margin: pct(c.profit, c.approved_total),
+    profit_margin: pct(c.profit, c.net_approved_total),
     receivable: round2(c.receivable), paid_total: round2(c.paid_total),
   }));
   const totalsRaw = {
     contract_amount: sum(items.map((i) => i.contract_amount)),
     output_value: sum(items.map((i) => i.output_value)),
     approved_total: sum(items.map((i) => i.approved_total)),
+    deductions_total: sum(items.map((i) => i.deductions_total)),
+    net_approved_total: sum(items.map((i) => i.net_approved_total)),
     package_cost: sum(items.map((i) => i.package_cost)),
     day_cost: sum(items.map((i) => i.day_cost)),
     material_cost: sum(items.map((i) => i.material_cost)),
@@ -111,12 +119,14 @@ router.get('/project-profit', requireProfitPermission, async (req, res) => {
       contract_amount: round2(totalsRaw.contract_amount),
       output_value: round2(totalsRaw.output_value),
       approved_total: round2(totalsRaw.approved_total),
+      deductions_total: round2(totalsRaw.deductions_total),
+      net_approved_total: round2(totalsRaw.net_approved_total),
       package_cost: round2(totalsRaw.package_cost),
       day_cost: round2(totalsRaw.day_cost),
       material_cost: round2(totalsRaw.material_cost),
       total_cost: round2(totalsRaw.total_cost),
       profit: round2(totalsRaw.profit),
-      profit_margin: pct(totalsRaw.profit, totalsRaw.approved_total),
+      profit_margin: pct(totalsRaw.profit, totalsRaw.net_approved_total),
       receivable: round2(totalsRaw.receivable),
     },
   });
